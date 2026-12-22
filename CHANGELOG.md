@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Default Antigravity narrator model is `gemini-3.8-flash-low`.** The previous
+- **Default Antigravity narrator model is `gemini-4-hydrogen-low`.** The previous
   default, `gemini-3.6-flash-low`, is no longer in the `agy models` catalogue,
   and a headless `agy` run exits non-zero on a model id it cannot resolve, so
   the default Antigravity narrator failed on every call. The narrator
