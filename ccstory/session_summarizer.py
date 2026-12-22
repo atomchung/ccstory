@@ -278,7 +278,7 @@ def narrative_backends(path: Path | None = None) -> tuple[NarrativeBackend, ...]
 
     Defaults are deliberately economical and ordered by the requested coding
     agent preference: Claude Sonnet, Codex GPT-5.6 Terra, then Antigravity
-    Gemini Flash low.  Invalid entries are ignored rather than silently
+    Gemini 4 Hydrogen low.  Invalid entries are ignored rather than silently
     creating a model-less call; an empty ``providers`` list explicitly opts
     out of all LLM work.
     """
@@ -652,7 +652,7 @@ class NarrativeBudget:
 _DEFAULT_NARRATIVE_BACKENDS: tuple[NarrativeBackend, ...] = (
     NarrativeBackend("claude", "sonnet"),
     NarrativeBackend("codex", "gpt-5.6-terra"),
-    NarrativeBackend("antigravity", "gemini-3.8-flash-low", "low"),
+    NarrativeBackend("antigravity", "gemini-4-hydrogen-low", "low"),
 )
 _NARRATIVE_PROVIDER_NAMES = frozenset(b.provider for b in _DEFAULT_NARRATIVE_BACKENDS)
 
