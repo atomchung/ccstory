@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.8] - 2026-12-24
+
+### Changed
+
+- **Refreshed vendored LiteLLM model prices (#282).** Newly priced models no
+  longer appear in `unpriced_models`.
+
 ### Fixed
 
 - **Codex sessions are counted again on current Codex versions.** Codex now
@@ -1167,7 +1174,8 @@ Initial tagged release.
 - Category surfaced in the CLI, with louder warnings on silent
   classification failures.
 
-[Unreleased]: https://github.com/atomchung/ccstory/compare/v0.8.7...HEAD
+[Unreleased]: https://github.com/atomchung/ccstory/compare/v0.8.8...HEAD
+[0.8.8]: https://github.com/atomchung/ccstory/compare/v0.8.7...v0.8.8
 [0.8.7]: https://github.com/atomchung/ccstory/compare/v0.8.6...v0.8.7
 [0.8.6]: https://github.com/atomchung/ccstory/compare/v0.8.5...v0.8.6
 [0.8.5]: https://github.com/atomchung/ccstory/compare/v0.8.4...v0.8.5
