@@ -37,6 +37,8 @@ classifiers = [
 ]
 dependencies = [
     "rich>=13.0",
+    # Codex compresses older rollouts; Python 3.14 ships its own zstd module.
+    "zstandard>=0.22; python_version < '3.14'",
 ]
 
 [project.optional-dependencies]
