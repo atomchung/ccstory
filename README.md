@@ -866,7 +866,8 @@ Repo activity metadata providers. There is no ccstory telemetry or account.
 
 - **Data source**: Current built-in providers read Claude Code logs under
   `~/.claude/projects/**/*.jsonl`, Codex live and archived rollouts under
-  `~/.codex/{sessions,archived_sessions}/**/*.jsonl`, and Antigravity step
+  `~/.codex/{sessions,archived_sessions}/**/*.jsonl` (and the `.jsonl.zst`
+  files Codex compresses them to), and Antigravity step
   logs under
   `~/.gemini/antigravity/brain/*/.system_generated/logs/transcript.jsonl`
   and companion metadata under `~/.gemini/antigravity/conversations/*.db`.

@@ -5,13 +5,15 @@ lines up:
 
   * every record is ``{"timestamp": ..., "type": ..., "payload": {...}}`` —
     the interesting bits live one level down under ``payload``;
-  * the genuine user turn is an ``event_msg`` of payload type
-    ``user_message`` with the text under ``message`` (NOT ``content``).
+  * the genuine user turn is an ``event_msg``: payload type
+    ``item_completed`` holding a ``UserMessage`` item, or in older rollouts
+    payload type ``user_message`` with the text under ``message``.
     The ``response_item`` user records carry the same text *plus* everything
     the harness injects (``<recommended_plugins>``, ``<environment_context>``,
     ``<skill>`` bodies, AGENTS.md), so reading those instead is how you end
     up summarizing a plugin list;
-  * there is no project folder in the path — attribution comes from ``cwd``.
+  * there is no project folder in the path — attribution comes from ``cwd``;
+  * Codex compresses older rollouts in place to ``.jsonl.zst``.
 """
 
 from __future__ import annotations
@@ -47,14 +49,25 @@ from .excerpts import (
     include_message,
 )
 from .projects import encode_project_dir, worktree_origin
+from .rollout_files import (
+    COMPRESSED_SUFFIX,
+    PLAIN_SUFFIX,
+    is_compressed,
+    open_rollout,
+    rollout_stem,
+)
 
-# Payload types whose timestamps count as "the agent was working". Bookkeeping
-# events (`token_count`, `task_started`, ...) are skipped so the gap-sum stays
-# methodologically comparable with the Claude provider, which only samples
-# user/assistant records.
-_ACTIVITY_EVENT_TYPES = frozenset({"user_message", "agent_message"})
+# Besides user turns, the event whose timestamp counts as "the agent was
+# working". Bookkeeping events (`token_count`, `task_started`, ...) are skipped
+# so the gap-sum stays methodologically comparable with the Claude provider,
+# which only samples user/assistant records.
+_AGENT_MESSAGE_EVENT = "agent_message"
 
-# Trailing session id in a `rollout-<iso-ts>-<session-id>.jsonl` file name.
+# How far a rollout's mtime may precede its last record. Compression keeps the
+# original mtime, but not necessarily its sub-second part.
+_MTIME_SLACK_SEC = 60
+
+# Trailing session id in a `rollout-<iso-ts>-<session-id>` file stem.
 _ROLLOUT_ID_RE = re.compile(
     r"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
     re.IGNORECASE,
@@ -75,6 +88,22 @@ def is_subagent_meta(meta: dict) -> bool:
     return bool(meta.get("parent_thread_id")) or "subagent" in str(meta.get("source"))
 
 
+def _lineage_from_meta(
+    meta: dict, path: Path,
+) -> tuple[str, str | None, str | None]:
+    """``(branch id, parent id, root thread id)`` of one rollout.
+
+    A rollout without an id is its own branch, keyed by path.
+    """
+    branch_id, parent_id, root_thread_id = (
+        value if isinstance(value, str) and value else None
+        for value in (
+            meta.get("id"), meta.get("parent_thread_id"), meta.get("session_id"),
+        )
+    )
+    return branch_id or str(path), parent_id, root_thread_id
+
+
 def _codex_text(content) -> str:
     """Flatten a Codex ``content`` value (str, or list of typed text parts)."""
     if isinstance(content, str):
@@ -86,6 +115,38 @@ def _codex_text(content) -> str:
             if isinstance(part, dict) and isinstance(part.get("text"), str)
         )
     return ""
+
+
+class _UserTurns:
+    """Recognize the user turns of one rollout, read in order.
+
+    A rollout may record one turn in both the current and the older event
+    form; the second copy is not a new turn.
+    """
+
+    def __init__(self) -> None:
+        self._last: tuple[str, str] | None = None
+
+    def text(self, record: dict) -> str | None:
+        """The turn's raw text, or ``None`` when the record is not a new turn."""
+        payload = record.get("payload")
+        if record.get("type") != "event_msg" or not isinstance(payload, dict):
+            return None
+        form = payload.get("type")
+        if form == "user_message":
+            text = _codex_text(payload.get("message", ""))
+        elif form == "item_completed":
+            item = payload.get("item")
+            if not isinstance(item, dict) or item.get("type") != "UserMessage":
+                return None
+            text = _codex_text(item.get("content", ""))
+        else:
+            return None
+        previous, self._last = self._last, (form, text)
+        if previous is not None and previous[0] != form and previous[1] == text:
+            self._last = None
+            return None
+        return text
 
 
 def strip_task_wrapper(text: str) -> str:
@@ -103,6 +164,18 @@ def strip_task_wrapper(text: str) -> str:
             stripped = stripped.rstrip()[: -len("</task>")]
     return stripped.strip()
 
+
+# session, token snapshots, branch id, parent id, root thread id,
+# records parsed, whether every record was usable
+_ParsedRollout = tuple[
+    SessionStat | None,
+    list[tuple[datetime, dict, str, str | None]],
+    str,
+    str | None,
+    str | None,
+    int,
+    bool,
+]
 
 _USAGE_FIELDS = (
     "input_tokens",
@@ -398,6 +471,7 @@ class CodexProvider(BaseAgentProvider):
     def __init__(self, codex_dir: Path | None = None) -> None:
         self._codex_dir = codex_dir
         self._index: dict[str, Path] | None = None
+        self._lineage: dict[Path, tuple[str, str | None, str | None]] = {}
 
     @property
     def codex_dir(self) -> Path:
@@ -420,12 +494,15 @@ class CodexProvider(BaseAgentProvider):
         user_msgs: list[str] = []
         assistant_msgs: list[str] = []
         cwd = ""
+        user_turns = _UserTurns()
 
         try:
-            with jsonl_path.open(encoding="utf-8", errors="ignore") as handle:
-                for line in handle:
+            with open_rollout(jsonl_path) as handle:
+                for raw_line in handle:
                     try:
-                        record = json.loads(line)
+                        record = json.loads(
+                            raw_line.decode("utf-8", errors="ignore")
+                        )
                     except json.JSONDecodeError:
                         continue
                     payload = record.get("payload")
@@ -438,11 +515,10 @@ class CodexProvider(BaseAgentProvider):
                     ptype = payload.get("type")
                     role: str | None = None
                     text = ""
-                    if kind == "event_msg" and ptype == "user_message":
+                    user_text = user_turns.text(record)
+                    if user_text is not None:
                         role = "user"
-                        text = strip_task_wrapper(
-                            _codex_text(payload.get("message", ""))
-                        )
+                        text = strip_task_wrapper(user_text)
                     elif (
                         kind == "response_item"
                         and ptype == "message"
@@ -506,12 +582,15 @@ class CodexProvider(BaseAgentProvider):
         user_msg_count = 0
         first_user_text = ""
         latest_user_text = ""
+        user_turns = _UserTurns()
 
         try:
-            with path.open("r", encoding="utf-8", errors="ignore") as handle:
-                for line in handle:
+            with open_rollout(path) as handle:
+                for raw_line in handle:
                     try:
-                        record = json.loads(line)
+                        record = json.loads(
+                            raw_line.decode("utf-8", errors="ignore")
+                        )
                     except json.JSONDecodeError:
                         continue
                     if not isinstance(record, dict):
@@ -522,9 +601,14 @@ class CodexProvider(BaseAgentProvider):
 
                     kind = record.get("type")
                     payload_type = payload.get("type")
-                    counts_as_activity = kind == "response_item" or (
-                        kind == "event_msg"
-                        and payload_type in _ACTIVITY_EVENT_TYPES
+                    user_text = user_turns.text(record)
+                    counts_as_activity = (
+                        kind == "response_item"
+                        or user_text is not None
+                        or (
+                            kind == "event_msg"
+                            and payload_type == _AGENT_MESSAGE_EVENT
+                        )
                     )
                     if not counts_as_activity:
                         continue
@@ -563,12 +647,10 @@ class CodexProvider(BaseAgentProvider):
                                 assistant_msgs.append(text)
                         continue
 
-                    if payload_type != "user_message":
+                    if user_text is None:
                         continue
                     msg_count += 1
-                    text = strip_task_wrapper(
-                        _codex_text(payload.get("message", ""))
-                    ).strip()
+                    text = strip_task_wrapper(user_text).strip()
                     if text and "tool_use_id" not in text:
                         user_msg_count += 1
                         if not first_user_text:
@@ -601,19 +683,101 @@ class CodexProvider(BaseAgentProvider):
         )
 
     def _transcript_globs(self) -> list[str]:
-        return [str(root / "**" / "*.jsonl") for root in self.data_roots()]
+        return [
+            str(root / "**" / f"*{suffix}")
+            for root in self.data_roots()
+            for suffix in (PLAIN_SUFFIX, COMPRESSED_SUFFIX)
+        ]
 
-    def _parse_rollout_file(
-        self, jsonl_path: Path
-    ) -> tuple[
-        SessionStat | None,
-        list[tuple[datetime, dict, str, str | None]],
-        str,
-        str | None,
-        str | None,
-        int,
-        bool,
-    ]:
+    def _rollout_paths(self) -> tuple[list[Path], bool]:
+        """Every rollout once, and whether every directory could be listed.
+
+        A rollout present in both forms is listed as its plain file only.
+        """
+        paths: dict[Path, Path] = {}
+        complete = True
+        for pattern in self._transcript_globs():
+            try:
+                matches = glob.glob(pattern, recursive=True)
+            except OSError:
+                complete = False
+                continue
+            for path_str in matches:
+                path = Path(path_str)
+                paths.setdefault(path.with_name(rollout_stem(path)), path)
+        return list(paths.values()), complete
+
+    def _rollout_lineage(self, path: Path) -> tuple[str, str | None, str | None]:
+        """``(branch id, parent id, root thread id)`` from the first metadata row."""
+        cached = self._lineage.get(path)
+        if cached is not None:
+            return cached
+        lineage: tuple[str, str | None, str | None] = (str(path), None, None)
+        try:
+            with open_rollout(path) as handle:
+                for raw_line in handle:
+                    try:
+                        record = json.loads(raw_line)
+                    except ValueError:
+                        continue
+                    if (
+                        isinstance(record, dict)
+                        and record.get("type") == "session_meta"
+                        and isinstance(record.get("payload"), dict)
+                    ):
+                        lineage = _lineage_from_meta(record["payload"], path)
+                        break
+        except OSError:
+            pass
+        self._lineage[path] = lineage
+        return lineage
+
+    def _load_rollouts(
+        self, paths: list[Path], earliest: datetime,
+    ) -> list[_ParsedRollout]:
+        """Parse the rollouts that can affect a window starting at ``earliest``.
+
+        A compressed rollout last written before ``earliest`` holds no record
+        inside any window, so it is parsed only when a parsed rollout continues
+        it: cumulative token counts need the ancestor to tell copied history
+        from new usage.
+        """
+        cutoff = earliest.timestamp() - _MTIME_SLACK_SEC
+        parsed: list[_ParsedRollout] = []
+        older: list[Path] = []
+        for path in paths:
+            if is_compressed(path):
+                try:
+                    if path.stat().st_mtime < cutoff:
+                        older.append(path)
+                        continue
+                except OSError:
+                    pass
+            parsed.append(self._parse_rollout_file(path))
+
+        wanted = {
+            ancestor
+            for rollout in parsed
+            for ancestor in (rollout[3], rollout[4])
+            if ancestor
+        }
+        while older and wanted:
+            ancestors: list[Path] = []
+            rest: list[Path] = []
+            for path in older:
+                branch_id, parent_id, thread_id = self._rollout_lineage(path)
+                same_thread = parent_id is None and thread_id in wanted
+                (ancestors if branch_id in wanted or same_thread else rest).append(path)
+            if not ancestors:
+                break
+            older = rest
+            for path in ancestors:
+                rollout = self._parse_rollout_file(path)
+                parsed.append(rollout)
+                wanted.update(a for a in (rollout[3], rollout[4]) if a)
+        return parsed
+
+    def _parse_rollout_file(self, jsonl_path: Path) -> _ParsedRollout:
         timestamps: list[datetime] = []
         msg_count = 0
         user_msg_count = 0
@@ -634,9 +798,10 @@ class CodexProvider(BaseAgentProvider):
 
         records_parsed = 0
         complete = True
+        user_turns = _UserTurns()
 
         try:
-            with jsonl_path.open("rb") as f:
+            with open_rollout(jsonl_path) as f:
                 for raw_line in f:
                     raw_line = raw_line.strip()
                     if not raw_line:
@@ -670,15 +835,9 @@ class CodexProvider(BaseAgentProvider):
                                 delegation_source = "claude_code"
                             if payload.get("thread_source") == "automation":
                                 is_automation = True
-                            rollout_id = payload.get("id")
-                            if isinstance(rollout_id, str) and rollout_id:
-                                branch_id = rollout_id
-                            raw_root = payload.get("session_id")
-                            if isinstance(raw_root, str) and raw_root:
-                                root_thread_id = raw_root
-                            parent = payload.get("parent_thread_id")
-                            if isinstance(parent, str) and parent:
-                                parent_id = parent
+                            branch_id, parent_id, root_thread_id = (
+                                _lineage_from_meta(payload, jsonl_path)
+                            )
                             identity_seen = True
                         for key in ("id", "session_id"):
                             if not session_id and isinstance(payload.get(key), str):
@@ -722,8 +881,11 @@ class CodexProvider(BaseAgentProvider):
                         else:
                             complete = False
 
-                    counts_as_activity = kind == "response_item" or (
-                        kind == "event_msg" and ptype in _ACTIVITY_EVENT_TYPES
+                    user_text = user_turns.text(d)
+                    counts_as_activity = (
+                        kind == "response_item"
+                        or user_text is not None
+                        or (kind == "event_msg" and ptype == _AGENT_MESSAGE_EVENT)
                     )
                     if not counts_as_activity:
                         continue
@@ -748,8 +910,8 @@ class CodexProvider(BaseAgentProvider):
                             msg_count += 1
                         continue
 
-                    if ptype == "user_message":
-                        raw_text = _codex_text(payload.get("message", ""))
+                    if user_text is not None:
+                        raw_text = user_text
                         stripped = raw_text.strip()
                         if stripped.startswith("<codex_delegation>"):
                             delegation_source = "codex_delegation"
@@ -778,7 +940,7 @@ class CodexProvider(BaseAgentProvider):
             stat = SessionStat(
                 project=encode_project_dir(worktree_origin(cwd)) if cwd else "codex",
                 category="",
-                session_id=session_id or jsonl_path.stem,
+                session_id=session_id or rollout_stem(jsonl_path),
                 start=timestamps[0],
                 end=timestamps[-1],
                 active_sec=int(active_sec),
@@ -824,32 +986,29 @@ class CodexProvider(BaseAgentProvider):
         windows: Mapping[str, tuple[datetime, datetime]],
         by_model_by_window: Mapping[str, dict],
     ) -> dict[str, int]:
-        """Scan all Codex jsonl files and aggregate token usage in [since, until]."""
+        """Aggregate token usage in [since, until] from every relevant rollout."""
         normalized_windows = _usage_windows_utc(windows)
+        if not normalized_windows:
+            return {}
         snapshots_by_branch: dict[
             str, list[tuple[datetime, dict, str, str | None]],
         ] = {}
         branch_parents: dict[str, str | None] = {}
         thread_branches: dict[str, list[str]] = {}
 
-        seen_paths: set[Path] = set()
-        for pattern in self._transcript_globs():
-            for path_str in glob.glob(pattern, recursive=True):
-                jsonl_path = Path(path_str)
-                if jsonl_path in seen_paths:
-                    continue
-                seen_paths.add(jsonl_path)
-                _, file_snapshots, branch_id, parent_id, root_thread_id, _, _ = (
-                    self._parse_rollout_file(jsonl_path)
-                )
-                if file_snapshots:
-                    snapshots_by_branch.setdefault(branch_id, []).extend(file_snapshots)
-                    if branch_id not in branch_parents or parent_id is not None:
-                        branch_parents[branch_id] = parent_id
-                    if root_thread_id and parent_id is None:
-                        branches = thread_branches.setdefault(root_thread_id, [])
-                        if branch_id not in branches:
-                            branches.append(branch_id)
+        paths, _ = self._rollout_paths()
+        earliest = min(since for since, _ in normalized_windows.values())
+        for _, file_snapshots, branch_id, parent_id, root_thread_id, _, _ in (
+            self._load_rollouts(paths, earliest)
+        ):
+            if file_snapshots:
+                snapshots_by_branch.setdefault(branch_id, []).extend(file_snapshots)
+                if branch_id not in branch_parents or parent_id is not None:
+                    branch_parents[branch_id] = parent_id
+                if root_thread_id and parent_id is None:
+                    branches = thread_branches.setdefault(root_thread_id, [])
+                    if branch_id not in branches:
+                        branches.append(branch_id)
 
         target_by_model: dict[str, dict[str, ModelUsage]] = {
             key: {} for key in normalized_windows
@@ -892,11 +1051,12 @@ class CodexProvider(BaseAgentProvider):
     ) -> ProviderRecord:
         """Derive session and exact-usage facts from one Codex source pass.
 
-        Metrics count unique matched paths, open attempts, successfully
-        decoded dictionary records, and zero companion reads. Inventory is
-        complete only when enumeration and every source read succeed, every
-        non-empty row decodes to a dictionary, and session/usage candidate
-        records contain the schema needed for their facts.
+        Metrics count unique matched paths, full-parse attempts, successfully
+        decoded dictionary records, and zero companion reads. A compressed
+        rollout that ``_load_rollouts`` proves irrelevant is enumerated but not
+        parsed. Inventory is complete only when enumeration and every parse
+        succeed, every non-empty row decodes to a dictionary, and session/usage
+        candidate records contain the schema needed for their facts.
         """
         if not windows:
             return ProviderRecord(
@@ -914,21 +1074,8 @@ class CodexProvider(BaseAgentProvider):
             )
 
         normalized_windows = _usage_windows_utc(windows)
-        source_paths: list[Path] = []
-        seen_paths: set[Path] = set()
-        inventory_complete = True
-        for pattern in self._transcript_globs():
-            try:
-                matching_paths = glob.glob(pattern, recursive=True)
-            except OSError:
-                inventory_complete = False
-                continue
-            for path_str in matching_paths:
-                path = Path(path_str)
-                if path in seen_paths:
-                    continue
-                seen_paths.add(path)
-                source_paths.append(path)
+        source_paths, inventory_complete = self._rollout_paths()
+        earliest = min(since for since, _ in normalized_windows.values())
 
         sessions: list[SessionStat] = []
         source_opens = 0
@@ -939,11 +1086,16 @@ class CodexProvider(BaseAgentProvider):
         branch_parents: dict[str, str | None] = {}
         thread_branches: dict[str, list[str]] = {}
 
-        for path in source_paths:
+        for (
+            sess,
+            file_snapshots,
+            branch_id,
+            parent_id,
+            root_thread_id,
+            file_records,
+            file_complete,
+        ) in self._load_rollouts(source_paths, earliest):
             source_opens += 1
-            sess, file_snapshots, branch_id, parent_id, root_thread_id, file_records, file_complete = (
-                self._parse_rollout_file(path)
-            )
             records_parsed += file_records
             if not file_complete:
                 inventory_complete = False
@@ -1009,31 +1161,30 @@ class CodexProvider(BaseAgentProvider):
         stats: list[SessionStat] = []
         since_ts = since.timestamp()
 
-        for pattern in self._transcript_globs():
-            for path_str in glob.glob(pattern, recursive=True):
-                path = Path(path_str)
-                try:
-                    if path.stat().st_mtime < since_ts:
-                        continue
-                except OSError:
+        paths, _ = self._rollout_paths()
+        for path in paths:
+            try:
+                if path.stat().st_mtime < since_ts:
                     continue
+            except OSError:
+                continue
 
-                s = self.parse_session(path)
-                if not s:
-                    continue
-                if s.end < since:
-                    continue
-                if until is not None and s.start >= until:
-                    continue
-                if engaged_only and not s.engaged:
-                    continue
-                stats.append(s)
+            s = self.parse_session(path)
+            if not s:
+                continue
+            if s.end < since:
+                continue
+            if until is not None and s.start >= until:
+                continue
+            if engaged_only and not s.engaged:
+                continue
+            stats.append(s)
         return stats
 
     def transcript_path(self, sess: SessionStat) -> Path | None:
         """Session id → rollout file, via a tree index built at most once.
 
-        Codex file names are ``rollout-<iso-ts>-<session-id>.jsonl``, so the id
+        Codex file names are ``rollout-<iso-ts>-<session-id>.jsonl[.zst]``, so the id
         alone does not give the path. Scanning the tree per session cost ~270ms
         × N — 35s on a 130-session week; one index amortizes that to a single
         walk for the whole run.
@@ -1043,15 +1194,13 @@ class CodexProvider(BaseAgentProvider):
             return found
         if self._index is None:
             index: dict[str, Path] = {}
-            for pattern in self._transcript_globs():
-                for path_str in glob.glob(pattern, recursive=True):
-                    path = Path(path_str)
-                    stem = path.stem
-                    index.setdefault(stem, path)
-                    # `rollout-2026-07-22T22-12-59-<uuid>` → also key by the
-                    # uuid, which is what `session_meta.session_id` reports.
-                    m = _ROLLOUT_ID_RE.search(stem)
-                    if m:
-                        index.setdefault(m.group(1), path)
+            for path in self._rollout_paths()[0]:
+                stem = rollout_stem(path)
+                index.setdefault(stem, path)
+                # `rollout-2026-07-22T22-12-59-<uuid>` → also key by the
+                # uuid, which is what `session_meta.session_id` reports.
+                m = _ROLLOUT_ID_RE.search(stem)
+                if m:
+                    index.setdefault(m.group(1), path)
             self._index = index
         return self._index.get(sess.session_id)

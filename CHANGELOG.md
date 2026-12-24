@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Codex sessions are counted again on current Codex versions.** Codex now
+  records a user turn as an `item_completed` event holding a `UserMessage` item
+  and has rewritten existing rollouts to that form. ccstory only recognized the
+  older `user_message` event, so every Codex session looked like it had no user
+  turn and was dropped from recaps. Both forms are now read, and a turn recorded
+  in both counts once.
+- **Compressed Codex rollouts are read.** Codex compresses older rollouts to
+  `.jsonl.zst`, which ccstory skipped, so sessions and tokens disappeared from
+  reports as they aged. A compressed rollout last written before the requested
+  window is parsed only when a newer rollout continues it. On Python 3.11–3.13
+  this adds a dependency on `zstandard`; Python 3.14 has its own zstd module.
 - **Default Antigravity narrator model is `gemini-4-hydrogen-low`.** The previous
   default, `gemini-3.6-flash-low`, is no longer in the `agy models` catalogue,
   and a headless `agy` run exits non-zero on a model id it cannot resolve, so

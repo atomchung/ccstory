@@ -1307,7 +1307,10 @@ def _extract_excerpt(jsonl_path: Path, provider=None) -> tuple[str, str]:
     if provider is None:
         from .providers.claude import ClaudeCodeProvider
         from .providers.codex import CodexProvider
+        from .providers.rollout_files import is_compressed
 
+        if is_compressed(jsonl_path):  # only Codex compresses transcripts
+            return CodexProvider().extract_excerpt(jsonl_path)
         provider = ClaudeCodeProvider(projects_dir=PROJECTS_DIR)
         try:
             with jsonl_path.open(encoding="utf-8", errors="ignore") as handle:
