@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-20",
+  "generated_at": "2026-12-27",
   "source_url": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
-  "entry_count": 180,
+  "entry_count": 184,
   "prices": {
     "claude-fable-5": {
       "inp": 10.0,
@@ -78,7 +78,10 @@
           }
         }
       },
-      "_cache_creation_above_1hr": 2.0
+      "_cache_creation_above_1hr": 2.0,
+      "_unsupported_dimensions": [
+        "search_context_cost_per_query"
+      ]
     },
     "claude-haiku-4-5-20251001": {
       "inp": 1.0,
@@ -95,7 +98,10 @@
           }
         }
       },
-      "_cache_creation_above_1hr": 2.0
+      "_cache_creation_above_1hr": 2.0,
+      "_unsupported_dimensions": [
+        "search_context_cost_per_query"
+      ]
     },
     "claude-haiku-5-5": {
       "inp": 0.1,
@@ -199,6 +205,16 @@
       "out": 50.0,
       "cw": 12.5,
       "cr": 1.0,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.5,
+            "cw": 6.25,
+            "inp": 5.0,
+            "out": 25.0
+          }
+        }
+      },
       "_cache_creation_above_1hr": 20.0,
       "_unsupported_dimensions": [
         "search_context_cost_per_query"
@@ -384,6 +400,26 @@
         "search_context_cost_per_query"
       ]
     },
+    "claude-opus-5-6": {
+      "inp": 4.0,
+      "out": 20.0,
+      "cw": 5.0,
+      "cr": 0.2,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.1,
+            "cw": 2.5,
+            "inp": 2.0,
+            "out": 10.0
+          }
+        }
+      },
+      "_cache_creation_above_1hr": 8.0,
+      "_unsupported_dimensions": [
+        "search_context_cost_per_query"
+      ]
+    },
     "claude-sonnet-4-5": {
       "inp": 3.0,
       "out": 15.0,
@@ -465,6 +501,26 @@
       ]
     },
     "claude-sonnet-5-5": {
+      "inp": 2.0,
+      "out": 10.0,
+      "cw": 2.5,
+      "cr": 0.1,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.05,
+            "cw": 1.25,
+            "inp": 1.0,
+            "out": 5.0
+          }
+        }
+      },
+      "_cache_creation_above_1hr": 4.0,
+      "_unsupported_dimensions": [
+        "search_context_cost_per_query"
+      ]
+    },
+    "claude-sonnet-5-6": {
       "inp": 2.0,
       "out": 10.0,
       "cw": 2.5,
@@ -607,9 +663,19 @@
       "inp": 0.1,
       "out": 0.4,
       "cr": 0.01,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.005,
+            "inp": 0.05,
+            "out": 0.2
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "google_maps_grounding_cost_per_query",
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "output_cost_per_reasoning_token",
         "search_context_cost_per_query"
       ]
@@ -617,24 +683,54 @@
     "gemini-2.5-flash-native-audio-latest": {
       "inp": 0.5,
       "out": 2.0,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0,
+            "inp": 0.25,
+            "out": 1.0
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "output_cost_per_audio_token"
       ]
     },
     "gemini-2.5-flash-native-audio-preview-09-2025": {
       "inp": 0.5,
       "out": 2.0,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0,
+            "inp": 0.25,
+            "out": 1.0
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "output_cost_per_audio_token"
       ]
     },
     "gemini-2.5-flash-native-audio-preview-12-2025": {
       "inp": 0.5,
       "out": 2.0,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0,
+            "inp": 0.25,
+            "out": 1.0
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "input_cost_per_video_token",
         "output_cost_per_audio_token"
       ]
@@ -643,9 +739,19 @@
       "inp": 0.3,
       "out": 2.5,
       "cr": 0.03,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.015,
+            "inp": 0.15,
+            "out": 1.25
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "google_maps_grounding_cost_per_query",
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "output_cost_per_reasoning_token",
         "search_context_cost_per_query"
       ]
@@ -729,12 +835,14 @@
       "_service_tiers": {
         "batches": {
           "rates": {
-            "inp": 0.5
+            "inp": 0.5,
+            "out": 10.0
           }
         }
       },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "output_cost_per_audio_token",
         "search_context_cost_per_query"
       ]
@@ -990,9 +1098,19 @@
       "inp": 0.25,
       "out": 1.5,
       "cr": 0.025,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0125,
+            "inp": 0.125,
+            "out": 0.75
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "google_maps_grounding_cost_per_query",
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "output_cost_per_reasoning_token",
         "search_context_cost_per_query"
       ]
@@ -1000,8 +1118,18 @@
     "gemini-3.1-flash-live-preview": {
       "inp": 0.75,
       "out": 4.5,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0,
+            "inp": 0.375,
+            "out": 2.25
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "input_cost_per_image_token",
         "input_cost_per_second",
         "input_cost_per_video_per_second",
@@ -1121,6 +1249,7 @@
       "_unsupported_dimensions": [
         "google_maps_grounding_cost_per_query",
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "input_cost_per_audio_token_priority",
         "output_cost_per_reasoning_token",
         "search_context_cost_per_query"
@@ -1293,8 +1422,18 @@
     "gemini-3.8-live": {
       "inp": 0.75,
       "out": 4.5,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0,
+            "inp": 0.375,
+            "out": 2.25
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "input_cost_per_image_token",
         "input_cost_per_video_per_second",
         "output_cost_per_audio_token"
@@ -1303,8 +1442,18 @@
     "gemini-3.8-live-extended-thinking": {
       "inp": 0.75,
       "out": 4.5,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0,
+            "inp": 0.375,
+            "out": 2.25
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "input_cost_per_image_token",
         "input_cost_per_video_per_second",
         "output_cost_per_audio_token"
@@ -1316,7 +1465,8 @@
       "_service_tiers": {
         "batches": {
           "rates": {
-            "inp": 0.12
+            "inp": 0.12,
+            "out": 0.0
           }
         }
       }
@@ -1327,7 +1477,8 @@
       "_service_tiers": {
         "batches": {
           "rates": {
-            "inp": 0.1
+            "inp": 0.1,
+            "out": 0.0
           }
         }
       },
@@ -1346,7 +1497,8 @@
       "_service_tiers": {
         "batches": {
           "rates": {
-            "inp": 0.1
+            "inp": 0.1,
+            "out": 0.0
           }
         }
       },
@@ -1363,8 +1515,18 @@
       "inp": 0.3,
       "out": 2.5,
       "cr": 0.03,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.015,
+            "inp": 0.15,
+            "out": 1.25
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "output_cost_per_reasoning_token",
         "search_context_cost_per_query"
       ]
@@ -1445,8 +1607,18 @@
     "gemini-live-2.5-flash-native-audio": {
       "inp": 0.5,
       "out": 2.0,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0,
+            "inp": 0.25,
+            "out": 1.0
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "input_cost_per_image_token",
         "input_cost_per_video_token",
         "output_cost_per_audio_token",
@@ -1456,8 +1628,18 @@
     "gemini-live-2.5-flash-preview-native-audio-09-2025": {
       "inp": 0.5,
       "out": 2.0,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0,
+            "inp": 0.25,
+            "out": 1.0
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "input_cost_per_image_token",
         "output_cost_per_audio_token",
         "search_context_cost_per_query"
@@ -1524,8 +1706,18 @@
     "gemini-omni-flash-preview": {
       "inp": 1.5,
       "out": 9.0,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0,
+            "inp": 0.75,
+            "out": 4.5
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "output_cost_per_reasoning_token",
         "output_cost_per_video_token"
       ]
@@ -1594,8 +1786,18 @@
       "inp": 0.3,
       "out": 2.5,
       "cr": 0.0,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0,
+            "inp": 0.15,
+            "out": 1.25
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "input_cost_per_audio_token",
+        "input_cost_per_audio_token_batches",
         "output_cost_per_reasoning_token"
       ]
     },
@@ -1674,17 +1876,44 @@
     "gpt-5-chat": {
       "inp": 1.25,
       "out": 10.0,
-      "cr": 0.125
+      "cr": 0.125,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0625,
+            "inp": 0.625,
+            "out": 5.0
+          }
+        }
+      }
     },
     "gpt-5-chat-latest": {
       "inp": 1.25,
       "out": 10.0,
-      "cr": 0.125
+      "cr": 0.125,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0625,
+            "inp": 0.625,
+            "out": 5.0
+          }
+        }
+      }
     },
     "gpt-5-codex": {
       "inp": 1.25,
       "out": 10.0,
-      "cr": 0.125
+      "cr": 0.125,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0625,
+            "inp": 0.625,
+            "out": 5.0
+          }
+        }
+      }
     },
     "gpt-5-mini": {
       "inp": 0.25,
@@ -1830,6 +2059,15 @@
       "inp": 1.25,
       "out": 10.0,
       "cr": 0.125,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0625,
+            "inp": 0.625,
+            "out": 5.0
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "search_context_cost_per_query"
       ]
@@ -1838,6 +2076,15 @@
       "inp": 1.25,
       "out": 10.0,
       "cr": 0.125,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0625,
+            "inp": 0.625,
+            "out": 5.0
+          }
+        }
+      },
       "_unsupported_dimensions": [
         "search_context_cost_per_query"
       ]
@@ -1907,22 +2154,58 @@
     "gpt-5.1-chat-latest": {
       "inp": 1.25,
       "out": 10.0,
-      "cr": 0.125
+      "cr": 0.125,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0625,
+            "inp": 0.625,
+            "out": 5.0
+          }
+        }
+      }
     },
     "gpt-5.1-codex": {
       "inp": 1.25,
       "out": 10.0,
-      "cr": 0.125
+      "cr": 0.125,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0625,
+            "inp": 0.625,
+            "out": 5.0
+          }
+        }
+      }
     },
     "gpt-5.1-codex-max": {
       "inp": 1.25,
       "out": 10.0,
-      "cr": 0.125
+      "cr": 0.125,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0625,
+            "inp": 0.625,
+            "out": 5.0
+          }
+        }
+      }
     },
     "gpt-5.1-codex-mini": {
       "inp": 0.25,
       "out": 2.0,
-      "cr": 0.025
+      "cr": 0.025,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0125,
+            "inp": 0.125,
+            "out": 1.0
+          }
+        }
+      }
     },
     "gpt-5.2": {
       "inp": 1.75,
@@ -1989,12 +2272,30 @@
     "gpt-5.2-chat-latest": {
       "inp": 1.75,
       "out": 14.0,
-      "cr": 0.175
+      "cr": 0.175,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0875,
+            "inp": 0.875,
+            "out": 7.0
+          }
+        }
+      }
     },
     "gpt-5.2-codex": {
       "inp": 1.75,
       "out": 14.0,
-      "cr": 0.175
+      "cr": 0.175,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0875,
+            "inp": 0.875,
+            "out": 7.0
+          }
+        }
+      }
     },
     "gpt-5.2-pro": {
       "inp": 21.0,
@@ -2029,13 +2330,29 @@
     "gpt-5.3-chat-latest": {
       "inp": 1.75,
       "out": 14.0,
-      "cr": 0.175
+      "cr": 0.175,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0875,
+            "inp": 0.875,
+            "out": 7.0
+          }
+        }
+      }
     },
     "gpt-5.3-codex": {
       "inp": 1.75,
       "out": 14.0,
       "cr": 0.175,
       "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.0875,
+            "inp": 0.875,
+            "out": 7.0
+          }
+        },
         "priority": {
           "rates": {
             "cr": 0.35,
@@ -2441,12 +2758,30 @@
     "gpt-5.5-cyber": {
       "inp": 12.5,
       "out": 75.0,
-      "cr": 1.25
+      "cr": 1.25,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.625,
+            "inp": 6.25,
+            "out": 37.5
+          }
+        }
+      }
     },
     "gpt-5.5-cyber-preview": {
       "inp": 12.5,
       "out": 75.0,
-      "cr": 1.25
+      "cr": 1.25,
+      "_service_tiers": {
+        "batches": {
+          "rates": {
+            "cr": 0.625,
+            "inp": 6.25,
+            "out": 37.5
+          }
+        }
+      }
     },
     "gpt-5.5-pro": {
       "inp": 30.0,
@@ -3540,6 +3875,24 @@
         "search_context_cost_per_query"
       ]
     },
+    "gpt-6.2-cyber": {
+      "inp": 40.0,
+      "out": 200.0,
+      "cw": 50.0,
+      "cr": 2.0,
+      "_context_tiers": {
+        "272000": {
+          "cr": 4.0,
+          "cw": 100.0,
+          "inp": 80.0,
+          "out": 300.0
+        }
+      },
+      "_unsupported_dimensions": [
+        "cache_creation_input_token_cost_above_12hr",
+        "cache_creation_input_token_cost_above_12hr_above_272k_tokens"
+      ]
+    },
     "gpt-6.2-sol": {
       "inp": 2.0,
       "out": 10.0,
@@ -3726,6 +4079,25 @@
             "inp": 16.0,
             "out": 80.0
           }
+        }
+      },
+      "_unsupported_dimensions": [
+        "cache_creation_input_token_cost_above_12hr",
+        "cache_creation_input_token_cost_above_12hr_above_272k_tokens",
+        "search_context_cost_per_query"
+      ]
+    },
+    "gpt-6.3-astra-law": {
+      "inp": 8.0,
+      "out": 40.0,
+      "cw": 10.0,
+      "cr": 0.4,
+      "_context_tiers": {
+        "272000": {
+          "cr": 0.8,
+          "cw": 20.0,
+          "inp": 16.0,
+          "out": 60.0
         }
       },
       "_unsupported_dimensions": [
